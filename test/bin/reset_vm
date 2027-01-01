@@ -1,0 +1,10 @@
+#!/bin/bash
+# Put the four test keys in the test user's authorized_keys, mode 600, and remove
+# backup and temporary files left by earlier runs.
+set -euo pipefail
+. "$(dirname "$0")/../lib/common.sh"
+
+cd "$DIR/keys"
+{ cat ../vm/login.pub old.pub; echo; sed 's/^/restrict /' other.pub deploy.pub; } |
+    vm_ssh control revoke-vm 'cd ~/.ssh && rm -f authorized_keys authorized_keys.*.bak authorized_keys.tmp &&
+        cat > authorized_keys && chmod 600 authorized_keys'

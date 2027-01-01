@@ -1,0 +1,8 @@
+#!/bin/bash
+# Show which keys are on the VM, the mode of authorized_keys, and the umask.
+set -euo pipefail
+. "$(dirname "$0")/../lib/common.sh"
+
+vm_ssh control -n revoke-vm 'echo "keys:  $(awk "NF {printf \"%s \", \$NF}" ~/.ssh/authorized_keys)"
+    echo "mode:  $(stat -c %a ~/.ssh/authorized_keys)"
+    echo "umask: $(umask)"'

@@ -1,0 +1,51 @@
+#!/bin/bash
+# Prepare a fresh VM: create the test user and install two generated keys.
+#   vm/login    used by the script under test, in authorized_keys
+#   vm/control  used by reset_vm and show_vm, in authorized_keys2, which the script never
+#               edits, so the tests keep access even if the script removes every key
+# Safe to run again.
+set -euo pipefail
+. "$(dirname "$0")/../lib/common.sh"
+
+mkdir -p "$DIR/vm"
+for k in login control; do
+    [ -f "$DIR/vm/$k" ] || ssh-keygen -q -t ed25519 -N '' -C "$k" -f "$DIR/vm/$k"
+done
+
+{
+    printf "VM_USER='%s'\nLOGIN_KEY='%s'\nCONTROL_KEY='%s'\n" \
+        "$VM_USER" "$(cat "$DIR/vm/login.pub")" "$(cat "$DIR/vm/control.pub")"
+    cat <<'REMOTE'
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+# Never take over an account that these tests did not create
+if id "$VM_USER" >/dev/null 2>&1; then
+    HOME_DIR=$(getent passwd "$VM_USER" | cut -d: -f6)
+    if [ ! -e "$HOME_DIR/.revoke-test-user" ]; then
+        echo "User $VM_USER already exists and was not created by setup_vm. Choose another VM_USER." >&2
+        exit 1
+    fi
+else
+    useradd -m -s /bin/bash "$VM_USER"
+    HOME_DIR=$(getent passwd "$VM_USER" | cut -d: -f6)
+    touch "$HOME_DIR/.revoke-test-user"
+fi
+
+mkdir -p "$HOME_DIR/.ssh"
+printf '%s\n' "$LOGIN_KEY" > "$HOME_DIR/.ssh/authorized_keys"
+printf '%s\n' "$CONTROL_KEY" > "$HOME_DIR/.ssh/authorized_keys2"
+chmod 700 "$HOME_DIR/.ssh"
+chmod 600 "$HOME_DIR/.ssh/authorized_keys" "$HOME_DIR/.ssh/authorized_keys2"
+chown -R "$VM_USER:" "$HOME_DIR/.ssh"
+REMOTE
+} | /usr/bin/ssh -p "$VM_PORT" "$VM_ADMIN@$VM_HOST" sh -s
+
+for k in login control; do
+    if ! vm_ssh "$k" -n revoke-vm true; then
+        echo "$VM_USER@$VM_HOST does not accept vm/$k." >&2
+        [ "$k" = login ] || echo "Check that AuthorizedKeysFile in the VM's sshd_config includes .ssh/authorized_keys2." >&2
+        exit 1
+    fi
+done
+echo "VM ready: $VM_USER@$VM_HOST accepts vm/login and vm/control."

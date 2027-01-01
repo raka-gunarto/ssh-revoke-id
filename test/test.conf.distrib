@@ -1,0 +1,16 @@
+# Settings for the ssh-revoke-id tests
+
+# IP address or hostname of the test VM
+VM_HOST=
+
+# SSH port on the VM
+VM_PORT=22
+
+# Test user. bin/setup_vm creates it, and the tests overwrite its authorized_keys.
+VM_USER=revoke-test
+
+# Account used only by bin/setup_vm, to create the test user. Must be root.
+VM_ADMIN=root
+
+# Script to test, relative to this directory
+SCRIPT=../ssh-revoke-id

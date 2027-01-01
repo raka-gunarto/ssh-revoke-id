@@ -1,0 +1,15 @@
+#!/bin/bash
+# Run the script under test against the VM. Paths are relative to the test directory.
+# Usage: bin/run_script <key-file>
+. "$(dirname "$0")/../lib/common.sh"
+
+cd "$DIR" || exit 1
+if [ ! -f "$SCRIPT" ]; then
+    echo "Script not found: $SCRIPT (set SCRIPT in test.conf)" >&2
+    exit 1
+fi
+
+# Git does not keep mode 600, and ssh-keygen refuses private keys that others can read
+chmod 600 keys/old
+
+bash "$SCRIPT" revoke-vm "$@"

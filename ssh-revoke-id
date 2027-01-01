@@ -22,8 +22,40 @@ if [ -z "$TARGET" ] || [ -z "$KEY_FILE" ]; then
     exit 1
 fi
 
-# Extract public part if private key is provided, otherwise read file
-RAW_KEY=$(ssh-keygen -y -f "$KEY_FILE" 2>/dev/null || cat "$KEY_FILE")
+# Treat file as a private key and try extracting public part
+RAW_KEY=$(ssh-keygen -y -f "$KEY_FILE" 2>/dev/null || true)
+
+# Otherwise treat file as a public key and sanitize it
+if [ -z "$RAW_KEY" ]; then
+    RAW_KEY=$(awk -v error="$ERROR" '
+        BEGIN { STDERR = "/dev/stderr" }
+
+        # Remove comment lines
+        /^[[:space:]]*#/ { next }
+
+        # Skip over options and look for a key
+        {
+            for (i = 1; i < NF; i++)
+                if ($i ~ /^(ssh|ecdsa|sk)-/ && $(i + 1) ~ /^AAAA/) {
+                    key = $i " " $(i + 1)
+                    count++
+                    break
+                }
+        }
+
+        END {
+            if (count == 0) {
+                print error, "No usable private or public key found in the key file." > STDERR
+                exit 1
+            } else if (count == 1) {
+                print key
+            } else {
+                print error, "Found " count " public keys in the key file, expected one." > STDERR
+                exit 1
+            }
+        }
+    ' "$KEY_FILE") || exit 2
+fi
 
 # Validate key
 if ! echo "$RAW_KEY" | ssh-keygen -l -f - >/dev/null 2>&1; then
@@ -69,7 +101,7 @@ if [[ $CONFIRM == [yY] ]]; then
     TIMESTAMP=$(date +"%Y%m%d%H%M%S")
     BACKUP_CMD="cp ~/.ssh/authorized_keys ~/.ssh/authorized_keys.$TIMESTAMP.bak"
     # Delete all lines matching the key
-    DELETE_CMD="grep -F -v \"$KEY_STR\" ~/.ssh/authorized_keys > ~/.ssh/authorized_keys.tmp && mv ~/.ssh/authorized_keys.tmp ~/.ssh/authorized_keys"
+    DELETE_CMD="grep -F -v \"$KEY_STR\" ~/.ssh/authorized_keys > ~/.ssh/authorized_keys.tmp && chmod go-rwx ~/.ssh/authorized_keys.tmp && mv ~/.ssh/authorized_keys.tmp ~/.ssh/authorized_keys"
 
     if ssh "$TARGET" "$BACKUP_CMD && $DELETE_CMD"; then
         echo "$INFO Key revoked successfully."

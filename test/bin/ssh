@@ -1,0 +1,6 @@
+#!/bin/sh
+# Used by the script under test in place of the real ssh. Logs in with vm/login.
+# -n stops ssh from reading stdin, so that an answer piped to the script reaches its prompt.
+. "$(dirname "$0")/../lib/common.sh"
+
+vm_ssh login -n "$@"
